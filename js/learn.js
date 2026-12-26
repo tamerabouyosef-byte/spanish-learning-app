@@ -1,3 +1,5 @@
+import { exportCapsule } from './storage.js';
+
 export function renderLearn(selectedId = null) {
     const container = document.getElementById("learn-view");
     if (!container) return;
@@ -73,13 +75,7 @@ export function renderLearn(selectedId = null) {
     });
 
     // Export
-    exportBtn.addEventListener("click", () => {
-        const blob = new Blob([JSON.stringify(capsuleData, null, 2)], { type: "application/json" });
-        const a = document.createElement("a");
-        a.href = URL.createObjectURL(blob);
-        a.download = `${capsuleData.meta?.title || "capsule"}.json`;
-        a.click();
-    });
+    exportBtn.addEventListener("click", () => exportCapsule(currentId));
 
     // Notes
     function renderNotes() {
@@ -283,7 +279,6 @@ export function renderLearn(selectedId = null) {
         let qIndex = 0;
         let score = 0;
         const bestScoreKey = `quiz_best_${currentId}`;
-        const bestScore = Number(localStorage.getItem(bestScoreKey) || 0);
 
         const renderQuestion = () => {
             const q = quiz[qIndex];
@@ -307,52 +302,49 @@ export function renderLearn(selectedId = null) {
             const buttons = content.querySelectorAll("#answers button");
             buttons.forEach(btn => {
                 btn.addEventListener("click", () => {
-                    btn.addEventListener("click", () => {
-                        const chosen = Number(btn.dataset.index);
-                        const correct = chosen === Number(q.answer);
+                    const chosen = Number(btn.dataset.index);
+                    const correct = chosen === Number(q.answer);
 
-                        btn.classList.remove("btn-outline-light");
-                        btn.classList.add(correct ? "btn-success" : "btn-danger");
+                    btn.classList.remove("btn-outline-light");
+                    btn.classList.add(correct ? "btn-success" : "btn-danger");
 
-                        // Save answers
-                        if (correct) score++;
+                    // Save answers
+                    if (correct) score++;
 
-                        // Save progress in localstorage
-                        const capsule = JSON.parse(localStorage.getItem(`pc_capsule_${currentId}`) || "{}");
+                    // Save progress in localstorage
+                    const capsule = JSON.parse(localStorage.getItem(`pc_capsule_${currentId}`) || "{}");
 
-                        capsule.progress = capsule.progress || {
-                            total: quiz.length,
-                            correct: 0,
-                            knownCards: 0,
-                            lastScore: 0
-                        };
+                    capsule.progress = capsule.progress || {
+                        total: quiz.length,
+                        correct: 0,
+                        knownCards: 0,
+                        lastScore: 0
+                    };
 
-                        if (correct) capsule.progress.knownCards++;
+                    if (correct) capsule.progress.knownCards++;
 
-                        // Update Progress
-                        capsule.progress.correct = score;
-                        capsule.progress.lastScore = Math.round((score / quiz.length) * 100);
+                    // Update Progress
+                    capsule.progress.correct = score;
+                    capsule.progress.lastScore = Math.round((score / quiz.length) * 100);
 
-                        // Save again in localstorage
-                        localStorage.setItem(`pc_capsule_${currentId}`, JSON.stringify(capsule));
+                    // Save again in localstorage
+                    localStorage.setItem(`pc_capsule_${currentId}`, JSON.stringify(capsule));
 
-                        const indexList = JSON.parse(localStorage.getItem("pc_capsules_index") || "[]");
-                        const idx = indexList.findIndex(c => c.id === currentId);
-                        if (idx >= 0) {
-                            indexList[idx].progress = capsule.progress.lastScore;
-                            indexList[idx].updatedAt = new Date().toISOString();
-                            localStorage.setItem("pc_capsules_index", JSON.stringify(indexList));
-                        };
+                    const indexList = JSON.parse(localStorage.getItem("pc_capsules_index") || "[]");
+                    const idx = indexList.findIndex(c => c.id === currentId);
+                    if (idx >= 0) {
+                        indexList[idx].progress = capsule.progress.lastScore;
+                        indexList[idx].updatedAt = new Date().toISOString();
+                        localStorage.setItem("pc_capsules_index", JSON.stringify(indexList));
+                    };
 
-                        buttons.forEach(b => (b.disabled = true));
+                    buttons.forEach(b => (b.disabled = true));
 
-                        setTimeout(() => {
-                            qIndex++;
-                            if (qIndex < quiz.length) renderQuestion();
-                            else showResult();
-                        }, 800);
-                    });
-
+                    setTimeout(() => {
+                        qIndex++;
+                        if (qIndex < quiz.length) renderQuestion();
+                        else showResult();
+                    }, 800);
                 });
             });
         };
@@ -360,14 +352,8 @@ export function renderLearn(selectedId = null) {
         const showResult = () => {
             const percent = quiz.length > 0 ? Math.round((score / quiz.length) * 100) : 0;
 
-            let newBest = bestScore;
-            if (percent > bestScore) {
-                newBest = percent;
-            } else if (percent < bestScore) {
-                const penalty = 10 // Decrease 10 score per wrong answer
-                newBest = Math.max(0, bestScore - penalty); // Avoid being negative
-            }
-
+            const bestScore = Number(localStorage.getItem(bestScoreKey) || 0);
+            const newBest = Math.max(bestScore, percent);
             localStorage.setItem(bestScoreKey, newBest);
 
             // Update progress in capsule index for Library view 
@@ -407,7 +393,7 @@ export function renderLearn(selectedId = null) {
 
         // normalize flashcards -> [{front, back}]
         const flashcards = Array.isArray(raw.flashcards)
-            ? raw.flashcards.map(f => ({ front: f.front ?? f.front ?? "", back: f.back ?? f.back ?? "" }))
+            ? raw.flashcards.map(f => ({ ...f, front: f.front ?? "", back: f.back ?? "" }))
             : [];
 
         // normalize quiz -> {question, options, answer, explanation}
@@ -430,19 +416,4 @@ export function renderLearn(selectedId = null) {
 
     // Default tab
     renderNotes();
-
-
-    const now = new Date().toISOString();
-    if (capsuleData && capsuleData.meta) {
-        capsuleData.meta.updatedAt = now;
-        localStorage.setItem(`pc_capsule_${currentId}`, JSON.stringify(capsuleData));
-
-        const indexList = JSON.parse(localStorage.getItem('pc_capsules_index') || '[]');
-        const idx = indexList.findIndex(c => c.id === currentId);
-        if (idx >= 0) {
-            indexList[idx].updatedAt = now;
-        }
-        localStorage.setItem('pc_capsules_index', JSON.stringify(indexList));
-    }
-
 }

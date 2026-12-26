@@ -81,8 +81,8 @@ export function switchSection(view, id = null) {
         window.currentLearnId = id;
     }
 
-    if (view === 'library' && window.renderLibrary) {
-        window.renderLibrary();
+    if (view === 'library') {
+        renderLibrary();
     } else if (view === 'author' && window.renderAuthor) {
         window.renderAuthor(Number(id));
     } else if (view === 'learn' && window.renderLearn) {
